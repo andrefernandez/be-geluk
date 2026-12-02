@@ -384,15 +384,17 @@ export function parseCreditHubPayload(
       : Array.isArray(c?.titulos)
         ? c.titulos
         : [];
-    const itens: CreditHubProtestoItem[] = rawItens.map((it: any) => ({
-      valor: toNumberOrNull(it?.valorProtestado ?? it?.valor),
-      custas: toNumberOrNull(it?.vl_custas ?? it?.custas),
-      data: String(it?.dataProtesto || it?.data || it?.dataVencimento || "").trim(),
-      cedente: String(it?.nomeCedente || it?.cedente || "").trim(),
-      apresentante: String(it?.nomeApresentante || it?.apresentante || "").trim(),
-      temAnuencia: Boolean(it?.temAnuencia ?? false),
-      chave: String(it?.nm_chave || it?.chave || "").trim(),
-    }));
+    const itens: CreditHubProtestoItem[] = rawItens
+      .map((it: any) => ({
+        valor: toNumberOrNull(it?.valorProtestado ?? it?.valor),
+        custas: toNumberOrNull(it?.vl_custas ?? it?.custas),
+        data: String(it?.dataProtesto || it?.data || it?.dataVencimento || "").trim(),
+        cedente: String(it?.nomeCedente || it?.cedente || "").trim(),
+        apresentante: String(it?.nomeApresentante || it?.apresentante || "").trim(),
+        temAnuencia: Boolean(it?.temAnuencia ?? false),
+        chave: String(it?.nm_chave || it?.chave || "").trim(),
+      }))
+      .filter((it: CreditHubProtestoItem) => Boolean((it.valor && it.valor > 0) || it.data || it.cedente || it.apresentante || it.chave));
 
     const itensSum = itens.reduce((acc, it) => acc + (it.valor ?? 0), 0);
     const directVal = toNumberOrNull(c?.valorTotal ?? c?.valor) ?? 0;
@@ -441,8 +443,8 @@ export function parseCreditHubPayload(
         return {
           banco: String(b?.banco || b?.nome || b?.nomeBanco || b?.codigoBanco || "Banco não informado"),
           agencia: String(b?.agencia || b?.codigoAgencia || ""),
-          quantidade: Number(b?.quantidade ?? b?.qtd ?? b?.qtdCheques ?? 1) || 1,
-          dataUltimaOcorrencia: String(b?.dataUltimaOcorrencia || b?.data || b?.ultimaOcorrencia || ""),
+          quantidade: Number(b?.qteOcorrencias ?? b?.quantidade ?? b?.qtd ?? b?.qtdCheques ?? 1) || 1,
+          dataUltimaOcorrencia: String(b?.ultimo || b?.dataUltimaOcorrencia || b?.data || b?.ultimaOcorrencia || ""),
           detalhe: String(b?.motivo || b?.alinea || b?.cidade || ""),
         };
       })

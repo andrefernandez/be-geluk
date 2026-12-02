@@ -518,7 +518,9 @@ export default function CreditoView({ initialHistory }: { initialHistory: Recent
               subtitle={
                 report.indicadores.protestos.qtd === 0
                   ? "Nenhum protesto encontrado"
-                  : `Total: ${formatMoney(report.indicadores.protestos.valorTotal)} • ${report.indicadores.protestos.cartorios.length} cartório(s)`
+                  : report.indicadores.protestos.valorTotal > 0
+                    ? `Total: ${formatMoney(report.indicadores.protestos.valorTotal)} • ${report.indicadores.protestos.cartorios.length} cartório(s)`
+                    : `Valor não divulgado pelo cartório • ${report.indicadores.protestos.cartorios.length} cartório(s)`
               }
               status={report.indicadores.protestos.qtd > 0 ? "danger" : "ok"}
               icon={<FileWarning size={18} />}
@@ -843,7 +845,9 @@ export default function CreditoView({ initialHistory }: { initialHistory: Recent
                         fontSize: "0.9rem",
                       }}
                     >
-                      Valor Total: {formatMoney(report.indicadores.protestos.valorTotal)}
+                      {report.indicadores.protestos.valorTotal > 0
+                        ? `Valor Total: ${formatMoney(report.indicadores.protestos.valorTotal)}`
+                        : "Valor não divulgado pelo cartório"}
                     </div>
                   </div>
 
@@ -877,10 +881,17 @@ export default function CreditoView({ initialHistory }: { initialHistory: Recent
                           </div>
                           <div style={{ textAlign: "right", fontSize: "0.82rem" }}>
                             <div style={{ fontWeight: 800, color: "var(--accent-red)" }}>
-                              {c.quantidade} protesto{c.quantidade !== 1 ? "s" : ""} • {formatMoney(c.valorTotal)}
+                              {c.quantidade} protesto{c.quantidade !== 1 ? "s" : ""} •{" "}
+                              {c.valorTotal > 0 ? formatMoney(c.valorTotal) : "Valor não divulgado"}
                             </div>
                           </div>
                         </div>
+
+                        {c.itens.length === 0 && (
+                          <div style={{ fontSize: "0.78rem", color: "var(--text-tertiary)", fontStyle: "italic" }}>
+                            Este cartório ({c.uf || "UF"}) não divulga os valores individuais dos títulos na consulta CENPROT simples.
+                          </div>
+                        )}
 
                         {c.itens.length > 0 && (
                           <div style={{ overflowX: "auto", background: "#ffffff", borderRadius: "var(--radius-xs)", border: "1px solid var(--card-border)" }}>
