@@ -16,6 +16,8 @@ const CREDITHUB_API_URL = (
 ).replace(/\/+$/, "");
 const GELUK_BOT_API_KEY = process.env.GELUK_BOT_API_KEY || "geluk_bot_secret_2026_auth";
 
+export const maxDuration = 60;
+
 async function requireSession() {
   const session = await getServerSession(authOptions);
   if (!session) return null;
