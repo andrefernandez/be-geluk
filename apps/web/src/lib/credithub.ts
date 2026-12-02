@@ -58,13 +58,35 @@ export interface CreditHubDivida {
   detalhe: string;
 }
 
+export interface CreditHubProtestoItem {
+  valor: number | null;
+  custas: number | null;
+  data: string;
+  cedente: string;
+  apresentante: string;
+  temAnuencia: boolean;
+  chave: string;
+}
+
 export interface CreditHubCartorio {
   cartorio: string;
   cidade: string;
   uf: string;
+  endereco: string;
+  bairro: string;
+  telefone: string;
   quantidade: number;
-  valor: number | null;
+  valorTotal: number;
   data: string;
+  itens: CreditHubProtestoItem[];
+}
+
+export interface CreditHubCcfBanco {
+  banco: string;
+  agencia: string;
+  quantidade: number;
+  dataUltimaOcorrencia: string;
+  detalhe: string;
 }
 
 export interface StructuredCreditReport {
@@ -101,6 +123,7 @@ export interface StructuredCreditReport {
   indicadores: {
     protestos: {
       qtd: number;
+      valorTotal: number;
       cartorios: CreditHubCartorio[];
     };
     dividas: {
@@ -110,7 +133,7 @@ export interface StructuredCreditReport {
     };
     ccf: {
       qtd: number;
-      bancos: string[];
+      bancos: CreditHubCcfBanco[];
     };
     processos: {
       totalEncontrados: number;
@@ -352,37 +375,79 @@ export function parseCreditHubPayload(
     };
   });
 
-  // Protestos
+  // Protestos (com detalhamento individual por cartório e soma total)
   const protestosObj = d.protestos && typeof d.protestos === "object" ? d.protestos : {};
   const rawCartorios = Array.isArray(protestosObj.cartorios) ? protestosObj.cartorios : [];
-  const cartorios: CreditHubCartorio[] = rawCartorios.map((c: any) => ({
-    cartorio: String(c?.cartorio || c?.nome || "Cartório"),
-    cidade: String(c?.cidade || c?.municipio || ""),
-    uf: String(c?.uf || c?.estado || ""),
-    quantidade: Number(c?.quantidade ?? c?.qtd ?? 1) || 1,
-    valor: toNumberOrNull(c?.valor ?? c?.valorTotal),
-    data: String(c?.data || c?.dataProtesto || ""),
-  }));
-  const qtdProtestos = Number(protestosObj.qtdProtestos ?? cartorios.length) || 0;
+  const cartorios: CreditHubCartorio[] = rawCartorios.map((c: any) => {
+    const rawItens = Array.isArray(c?.protestos)
+      ? c.protestos
+      : Array.isArray(c?.titulos)
+        ? c.titulos
+        : [];
+    const itens: CreditHubProtestoItem[] = rawItens.map((it: any) => ({
+      valor: toNumberOrNull(it?.valorProtestado ?? it?.valor),
+      custas: toNumberOrNull(it?.vl_custas ?? it?.custas),
+      data: String(it?.dataProtesto || it?.data || it?.dataVencimento || "").trim(),
+      cedente: String(it?.nomeCedente || it?.cedente || "").trim(),
+      apresentante: String(it?.nomeApresentante || it?.apresentante || "").trim(),
+      temAnuencia: Boolean(it?.temAnuencia ?? false),
+      chave: String(it?.nm_chave || it?.chave || "").trim(),
+    }));
 
-  // Dívidas
+    const itensSum = itens.reduce((acc, it) => acc + (it.valor ?? 0), 0);
+    const directVal = toNumberOrNull(c?.valorTotal ?? c?.valor) ?? 0;
+    const valorTotal = itens.length > 0 ? Number(itensSum.toFixed(2)) : directVal;
+    const quantidade = Number(c?.qtdProtestos ?? c?.quantidade ?? c?.qtd ?? (itens.length || 1)) || 0;
+
+    return {
+      cartorio: String(c?.nome || c?.cartorio || "Cartório não informado").trim(),
+      cidade: String(c?.cidade || c?.municipio || "").trim(),
+      uf: String(c?.uf || c?.estado || "").trim(),
+      endereco: String(c?.endereco || "").trim(),
+      bairro: String(c?.bairro || "").trim(),
+      telefone: c?.telefone ? formatPhone(String(c.telefone)) : "",
+      quantidade,
+      valorTotal,
+      data: String(c?.data || c?.dataProtesto || "").trim(),
+      itens,
+    };
+  });
+  const totalCartorioQtd = cartorios.reduce((acc, c) => acc + c.quantidade, 0);
+  const qtdProtestos = Number(protestosObj.qtdProtestos ?? totalCartorioQtd) || 0;
+  const valorTotalProtestos = Number(
+    cartorios.reduce((acc, c) => acc + (c.valorTotal || 0), 0).toFixed(2)
+  );
+
+  // Dívidas / Pendências
   const rawDividas = Array.isArray(d.dividas) ? d.dividas : [];
   const dividasLista: CreditHubDivida[] = rawDividas.map((div: any) => ({
-    credor: String(div?.credor || div?.informante || div?.origem || "Credor não informado"),
-    valor: toNumberOrNull(div?.valor),
-    data: String(div?.data || div?.dataOcorrencia || div?.vencimento || ""),
-    origem: String(div?.origem || div?.tipo || ""),
-    detalhe: String(div?.contrato || div?.observacao || div?.motivo || ""),
+    credor: String(div?.credor || div?.informante || div?.nomeCredor || div?.origem || "Credor não informado"),
+    valor: toNumberOrNull(div?.valor ?? div?.valorDivida ?? div?.valorTotal),
+    data: String(div?.data || div?.dataOcorrencia || div?.dataVencimento || div?.vencimento || ""),
+    origem: String(div?.origem || div?.tipo || div?.modalidade || ""),
+    detalhe: String(div?.contrato || div?.numeroContrato || div?.observacao || div?.motivo || ""),
   }));
   const qtdDividas = Number(d.quantidade_dividas ?? dividasLista.length) || 0;
-  const valorTotalDividas = toNumberOrNull(d.valor_total_dividas) ?? 0;
+  const somaDividas = Number(dividasLista.reduce((acc, dv) => acc + (dv.valor ?? 0), 0).toFixed(2));
+  const valorTotalDividas = toNumberOrNull(d.valor_total_dividas) ?? somaDividas;
 
-  // CCF
+  // CCF (Cheques sem fundo)
   const ccfObj = d.ccf && typeof d.ccf === "object" ? d.ccf : {};
-  const ccfBancos = Array.isArray(ccfObj.bancos)
-    ? ccfObj.bancos.map((b: any) => (typeof b === "string" ? b : String(b?.banco || b?.nome || JSON.stringify(b))))
+  const ccfBancos: CreditHubCcfBanco[] = Array.isArray(ccfObj.bancos)
+    ? ccfObj.bancos.map((b: any) => {
+        if (typeof b === "string") {
+          return { banco: b, agencia: "", quantidade: 1, dataUltimaOcorrencia: "", detalhe: "" };
+        }
+        return {
+          banco: String(b?.banco || b?.nome || b?.nomeBanco || b?.codigoBanco || "Banco não informado"),
+          agencia: String(b?.agencia || b?.codigoAgencia || ""),
+          quantidade: Number(b?.quantidade ?? b?.qtd ?? b?.qtdCheques ?? 1) || 1,
+          dataUltimaOcorrencia: String(b?.dataUltimaOcorrencia || b?.data || b?.ultimaOcorrencia || ""),
+          detalhe: String(b?.motivo || b?.alinea || b?.cidade || ""),
+        };
+      })
     : [];
-  const ccfQtd = Number(ccfObj.qtdRegistros ?? ccfBancos.length) || 0;
+  const ccfQtd = Number(ccfObj.qtdRegistros ?? ccfBancos.reduce((a, b) => a + b.quantidade, 0)) || 0;
 
   // Processos Judiciais
   const rawProcessos = Array.isArray(d.processos) ? d.processos : [];
@@ -474,8 +539,8 @@ export function parseCreditHubPayload(
     socios,
     participacoes,
     indicadores: {
-      protestos: { qtd: qtdProtestos, cartorios },
-      dividas: { qtd: qtdDividas, valorTotal: valorTotalDividas, lista: dividasLista },
+      protestos: { qtd: qtdProtestos, valorTotal: valorTotalProtestos, cartorios },
+      dividas: { qtd: qtdDividas, valorTotal: valorTotalDividas || somaDividas, lista: dividasLista },
       ccf: { qtd: ccfQtd, bancos: ccfBancos },
       processos,
       liminar,

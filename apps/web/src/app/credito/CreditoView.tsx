@@ -34,7 +34,9 @@ interface RecentHistoryItem {
   nome: string;
   situacao: string;
   protestos: number;
+  protestosValor?: number;
   dividas: number;
+  dividasValor?: number;
   ccf: number;
   processos: number;
   liminar: boolean;
@@ -513,7 +515,11 @@ export default function CreditoView({ initialHistory }: { initialHistory: Recent
             <KpiRiskCard
               title="Protestos"
               value={String(report.indicadores.protestos.qtd)}
-              subtitle={report.indicadores.protestos.qtd === 0 ? "Nenhum protesto encontrado" : `${report.indicadores.protestos.cartorios.length} cartório(s)`}
+              subtitle={
+                report.indicadores.protestos.qtd === 0
+                  ? "Nenhum protesto encontrado"
+                  : `Total: ${formatMoney(report.indicadores.protestos.valorTotal)} • ${report.indicadores.protestos.cartorios.length} cartório(s)`
+              }
               status={report.indicadores.protestos.qtd > 0 ? "danger" : "ok"}
               icon={<FileWarning size={18} />}
             />
@@ -809,43 +815,194 @@ export default function CreditoView({ initialHistory }: { initialHistory: Recent
             </section>
           )}
 
-          {/* Detalhes de Protestos e Dívidas (quando existirem) */}
-          {(report.indicadores.protestos.cartorios.length > 0 || report.indicadores.dividas.lista.length > 0) && (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: "1.25rem" }}>
-              {report.indicadores.protestos.cartorios.length > 0 && (
-                <section className="glass-panel" style={{ padding: "1.5rem" }}>
-                  <h3 style={{ fontSize: "0.95rem", fontWeight: 800, textTransform: "uppercase", color: "var(--accent-red)", marginBottom: "0.85rem" }}>
-                    Detalhes de Protestos ({report.indicadores.protestos.qtd})
-                  </h3>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+          {/* Detalhes de Protestos, Dívidas e CCF (quando existirem) */}
+          {(report.indicadores.protestos.cartorios.length > 0 ||
+            report.indicadores.protestos.qtd > 0 ||
+            report.indicadores.dividas.lista.length > 0 ||
+            report.indicadores.dividas.qtd > 0 ||
+            report.indicadores.ccf.bancos.length > 0 ||
+            report.indicadores.ccf.qtd > 0) && (
+            <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+              {/* Protestos */}
+              {(report.indicadores.protestos.cartorios.length > 0 || report.indicadores.protestos.qtd > 0) && (
+                <section className="glass-panel" style={{ padding: "1.5rem", borderColor: "rgba(225, 29, 72, 0.3)" }}>
+                  <div className="flex-between" style={{ flexWrap: "wrap", marginBottom: "1rem" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                      <FileWarning size={18} color="var(--accent-red)" />
+                      <h3 style={{ fontSize: "0.95rem", fontWeight: 800, textTransform: "uppercase", color: "var(--accent-red)" }}>
+                        Detalhamento de Protestos ({report.indicadores.protestos.qtd})
+                      </h3>
+                    </div>
+                    <div
+                      style={{
+                        padding: "0.35rem 0.85rem",
+                        borderRadius: "var(--radius-sm)",
+                        background: "rgba(225, 29, 72, 0.1)",
+                        color: "var(--accent-red)",
+                        fontWeight: 800,
+                        fontSize: "0.9rem",
+                      }}
+                    >
+                      Valor Total: {formatMoney(report.indicadores.protestos.valorTotal)}
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
                     {report.indicadores.protestos.cartorios.map((c, idx) => (
-                      <div key={idx} style={{ padding: "0.75rem", borderRadius: "var(--radius-sm)", border: "1px solid rgba(225,29,72,0.2)", background: "rgba(225,29,72,0.03)", fontSize: "0.83rem" }}>
-                        <div style={{ fontWeight: 700 }}>{c.cartorio}</div>
-                        <div style={{ color: "var(--text-secondary)" }}>
-                          {[c.cidade, c.uf].filter(Boolean).join("/")} • Qtd: {c.quantidade} {c.valor !== null ? `• ${formatMoney(c.valor)}` : ""} {c.data ? `• ${c.data}` : ""}
+                      <div
+                        key={idx}
+                        style={{
+                          padding: "1rem",
+                          borderRadius: "var(--radius-sm)",
+                          border: "1px solid rgba(225, 29, 72, 0.22)",
+                          background: "rgba(225, 29, 72, 0.02)",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "0.75rem",
+                        }}
+                      >
+                        <div className="flex-between" style={{ flexWrap: "wrap" }}>
+                          <div>
+                            <div style={{ fontWeight: 800, fontSize: "0.9rem", color: "var(--text-primary)" }}>{c.cartorio}</div>
+                            <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "0.15rem" }}>
+                              {[
+                                [c.cidade, c.uf].filter(Boolean).join("/"),
+                                c.endereco,
+                                c.bairro,
+                                c.telefone ? `Tel: ${c.telefone}` : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" • ")}
+                            </div>
+                          </div>
+                          <div style={{ textAlign: "right", fontSize: "0.82rem" }}>
+                            <div style={{ fontWeight: 800, color: "var(--accent-red)" }}>
+                              {c.quantidade} protesto{c.quantidade !== 1 ? "s" : ""} • {formatMoney(c.valorTotal)}
+                            </div>
+                          </div>
                         </div>
+
+                        {c.itens.length > 0 && (
+                          <div style={{ overflowX: "auto", background: "#ffffff", borderRadius: "var(--radius-xs)", border: "1px solid var(--card-border)" }}>
+                            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                              <thead>
+                                <tr>
+                                  <th style={{ textAlign: "left", width: "50px" }}>#</th>
+                                  <th style={{ textAlign: "right" }}>Valor Protestado</th>
+                                  <th style={{ textAlign: "left" }}>Data</th>
+                                  <th style={{ textAlign: "left" }}>Cedente / Apresentante</th>
+                                  <th style={{ textAlign: "right" }}>Custas</th>
+                                  <th style={{ textAlign: "center" }}>Anuência</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {c.itens.map((it, i) => (
+                                  <tr key={i}>
+                                    <td style={{ fontWeight: 700 }}>{i + 1}</td>
+                                    <td style={{ textAlign: "right", fontWeight: 800, color: "var(--accent-red)", whiteSpace: "nowrap" }}>
+                                      {formatMoney(it.valor)}
+                                    </td>
+                                    <td>{it.data || "—"}</td>
+                                    <td>{[it.cedente, it.apresentante].filter(Boolean).join(" / ") || "Não informado"}</td>
+                                    <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                                      {it.custas && it.custas > 0 ? formatMoney(it.custas) : "—"}
+                                    </td>
+                                    <td style={{ textAlign: "center" }}>{it.temAnuencia ? "Sim" : "Não"}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
                 </section>
               )}
 
-              {report.indicadores.dividas.lista.length > 0 && (
-                <section className="glass-panel" style={{ padding: "1.5rem" }}>
-                  <h3 style={{ fontSize: "0.95rem", fontWeight: 800, textTransform: "uppercase", color: "var(--accent-red)", marginBottom: "0.85rem" }}>
-                    Detalhes de Dívidas ({report.indicadores.dividas.qtd} — {formatMoney(report.indicadores.dividas.valorTotal)})
-                  </h3>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-                    {report.indicadores.dividas.lista.map((dv, idx) => (
-                      <div key={idx} style={{ padding: "0.75rem", borderRadius: "var(--radius-sm)", border: "1px solid rgba(225,29,72,0.2)", background: "rgba(225,29,72,0.03)", fontSize: "0.83rem" }}>
-                        <div style={{ fontWeight: 700 }}>{dv.credor}</div>
-                        <div style={{ color: "var(--text-secondary)" }}>
-                          {dv.valor !== null ? formatMoney(dv.valor) : "Valor não informado"} {dv.data ? `• ${dv.data}` : ""} {dv.origem ? `• ${dv.origem}` : ""}
-                        </div>
-                        {dv.detalhe && <div style={{ fontSize: "0.78rem", color: "var(--text-tertiary)", marginTop: "0.2rem" }}>{dv.detalhe}</div>}
-                      </div>
-                    ))}
+              {/* Dívidas Públicas / Pendências */}
+              {(report.indicadores.dividas.lista.length > 0 || report.indicadores.dividas.qtd > 0) && (
+                <section className="glass-panel" style={{ padding: "1.5rem", borderColor: "rgba(225, 29, 72, 0.3)" }}>
+                  <div className="flex-between" style={{ flexWrap: "wrap", marginBottom: "1rem" }}>
+                    <h3 style={{ fontSize: "0.95rem", fontWeight: 800, textTransform: "uppercase", color: "var(--accent-red)" }}>
+                      Dívidas / Pendências ({report.indicadores.dividas.qtd})
+                    </h3>
+                    <div
+                      style={{
+                        padding: "0.35rem 0.85rem",
+                        borderRadius: "var(--radius-sm)",
+                        background: "rgba(225, 29, 72, 0.1)",
+                        color: "var(--accent-red)",
+                        fontWeight: 800,
+                        fontSize: "0.9rem",
+                      }}
+                    >
+                      Valor Total: {formatMoney(report.indicadores.dividas.valorTotal)}
+                    </div>
                   </div>
+                  {report.indicadores.dividas.lista.length > 0 && (
+                    <div style={{ overflowX: "auto" }}>
+                      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                        <thead>
+                          <tr>
+                            <th style={{ textAlign: "left" }}>Credor / Origem</th>
+                            <th style={{ textAlign: "right" }}>Valor</th>
+                            <th style={{ textAlign: "left" }}>Data</th>
+                            <th style={{ textAlign: "left" }}>Detalhes</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {report.indicadores.dividas.lista.map((dv, idx) => (
+                            <tr key={idx}>
+                              <td style={{ fontWeight: 700, color: "var(--text-primary)" }}>
+                                {dv.credor} {dv.origem ? `(${dv.origem})` : ""}
+                              </td>
+                              <td style={{ textAlign: "right", fontWeight: 800, color: "var(--accent-red)", whiteSpace: "nowrap" }}>
+                                {dv.valor !== null ? formatMoney(dv.valor) : "—"}
+                              </td>
+                              <td>{dv.data || "—"}</td>
+                              <td>{dv.detalhe || "—"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* CCF (Cheques sem Fundo) */}
+              {(report.indicadores.ccf.bancos.length > 0 || report.indicadores.ccf.qtd > 0) && (
+                <section className="glass-panel" style={{ padding: "1.5rem", borderColor: "rgba(225, 29, 72, 0.3)" }}>
+                  <h3 style={{ fontSize: "0.95rem", fontWeight: 800, textTransform: "uppercase", color: "var(--accent-red)", marginBottom: "0.85rem" }}>
+                    CCF — Cheques sem Fundo ({report.indicadores.ccf.qtd} registro{report.indicadores.ccf.qtd !== 1 ? "s" : ""})
+                  </h3>
+                  {report.indicadores.ccf.bancos.length > 0 && (
+                    <div style={{ overflowX: "auto" }}>
+                      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                        <thead>
+                          <tr>
+                            <th style={{ textAlign: "left" }}>Banco</th>
+                            <th style={{ textAlign: "left" }}>Agência</th>
+                            <th style={{ textAlign: "center" }}>Quantidade</th>
+                            <th style={{ textAlign: "left" }}>Última Ocorrência</th>
+                            <th style={{ textAlign: "left" }}>Detalhes</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {report.indicadores.ccf.bancos.map((b, idx) => (
+                            <tr key={idx}>
+                              <td style={{ fontWeight: 700, color: "var(--text-primary)" }}>{b.banco}</td>
+                              <td>{b.agencia || "—"}</td>
+                              <td style={{ textAlign: "center", fontWeight: 800, color: "var(--accent-red)" }}>{b.quantidade}</td>
+                              <td>{b.dataUltimaOcorrencia || "—"}</td>
+                              <td>{b.detalhe || "—"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </section>
               )}
             </div>
@@ -1078,11 +1235,15 @@ export default function CreditoView({ initialHistory }: { initialHistory: Recent
                         {item.situacao}
                       </span>
                     </td>
-                    <td style={{ textAlign: "center", fontWeight: 700, color: item.protestos > 0 ? "var(--accent-red)" : "#059669" }}>
-                      {item.protestos}
+                    <td style={{ textAlign: "center", fontWeight: 700, color: item.protestos > 0 ? "var(--accent-red)" : "#059669", whiteSpace: "nowrap" }}>
+                      {item.protestos > 0 && item.protestosValor
+                        ? `${item.protestos} (${formatMoney(item.protestosValor)})`
+                        : item.protestos}
                     </td>
-                    <td style={{ textAlign: "center", fontWeight: 700, color: item.dividas > 0 ? "var(--accent-red)" : "#059669" }}>
-                      {item.dividas}
+                    <td style={{ textAlign: "center", fontWeight: 700, color: item.dividas > 0 ? "var(--accent-red)" : "#059669", whiteSpace: "nowrap" }}>
+                      {item.dividas > 0 && item.dividasValor
+                        ? `${item.dividas} (${formatMoney(item.dividasValor)})`
+                        : item.dividas}
                     </td>
                     <td style={{ textAlign: "center", fontWeight: 700 }}>{item.processos}</td>
                     <td style={{ whiteSpace: "nowrap", fontSize: "0.78rem" }}>{formatDateTimeBR(item.createdAt)}</td>
