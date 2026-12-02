@@ -22,10 +22,12 @@ export function Navigation() {
         { name: "Custos", path: "/custos" },
     ] : isComercialOrParceiro ? [
         { name: "Cedentes", path: "/clientes" },
+        { name: "Crédito", path: "/credito" },
     ] : [
         { name: "Dashboard", path: "/" },
         { name: "B.o's", path: "/bos" },
         { name: "Operações", path: "/operacoes" },
+        { name: "Crédito", path: "/credito" },
         { name: "Re-desconto", path: "/redesconto" },
         { name: "Acordos", path: "/acordos" },
         { name: "Cedentes", path: "/clientes" },

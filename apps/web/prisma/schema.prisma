@@ -37,10 +37,11 @@ model Client {
   taxaIofAdicional Float?
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
-  operations       Operation[]
-  agreements       Agreement[]
-  representativeId String?
-  representative   User?       @relation("Representative", fields: [representativeId], references: [id])
+  operations          Operation[]
+  agreements          Agreement[]
+  creditConsultations CreditConsultation[]
+  representativeId    String?
+  representative      User?       @relation("Representative", fields: [representativeId], references: [id])
 }
 
 model Investor {
@@ -199,4 +200,23 @@ model Todo {
   status      String   @default("OPEN") // OPEN, CLOSED
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
+
+model CreditConsultation {
+  id           String   @id @default(cuid())
+  document     String   // Apenas dígitos (11 para CPF, 14 para CNPJ)
+  documentType String   // "CPF" | "CNPJ"
+  provider     String   @default("CREDITHUB")
+  endpoint     String   @default("simples")
+  status       String   @default("SUCCESS") // "SUCCESS" | "ERROR"
+  httpStatus   Int?
+  response     Json?
+  errorMessage String?
+  requestedBy  String?
+  clientId     String?
+  client       Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+
+  @@index([document, createdAt])
+  @@index([clientId])
 }

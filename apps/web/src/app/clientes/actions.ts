@@ -1,6 +1,6 @@
-import { formatCapitalLetter } from "@/lib/formatters";
 "use server";
 
+import { formatCapitalLetter } from "@/lib/formatters";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 
