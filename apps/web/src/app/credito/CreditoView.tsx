@@ -23,6 +23,7 @@ import {
   ExternalLink,
   History,
   Loader2,
+  FileDown,
 } from "lucide-react";
 import type { StructuredCreditReport } from "@/lib/credithub";
 
@@ -111,6 +112,7 @@ export default function CreditoView({ initialHistory }: { initialHistory: Recent
   const [inputDoc, setInputDoc] = useState("");
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [fromDatabase, setFromDatabase] = useState(false);
@@ -133,6 +135,38 @@ export default function CreditoView({ initialHistory }: { initialHistory: Recent
         if (Array.isArray(json.items)) setRecentHistory(json.items);
       }
     } catch (_) {}
+  }
+
+  async function handleDownloadPdf(consultationId: string, docDigits: string) {
+    setError(null);
+    setDownloadingPdfId(consultationId);
+    try {
+      const res = await fetch(`/api/credito/pdf?id=${encodeURIComponent(consultationId)}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => null);
+        setError(errJson?.error || "Não foi possível gerar o PDF.");
+        return;
+      }
+      const blob = await res.blob();
+      const disp = res.headers.get("content-disposition") || "";
+      const match = disp.match(/filename="?([^"]+)"?/i);
+      const fileName = match?.[1] || `Geluk_Credito_${docDigits}.pdf`;
+
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch (err: any) {
+      setError(err?.message || "Erro ao baixar PDF.");
+    } finally {
+      setDownloadingPdfId(null);
+    }
   }
 
   async function runConsultation(docValue: string, forceRefresh = false) {
@@ -492,15 +526,35 @@ export default function CreditoView({ initialHistory }: { initialHistory: Recent
                 </div>
               </div>
 
-              {consultation.client && (
-                <Link
-                  href={`/clientes/${consultation.client.id}`}
-                  className="btn-secondary"
-                  style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", padding: "0.55rem 0.95rem" }}
+              <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={() => handleDownloadPdf(consultation.id, consultation.document)}
+                  disabled={downloadingPdfId === consultation.id}
+                  className="btn-primary"
+                  style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", padding: "0.6rem 1.05rem" }}
                 >
-                  <ExternalLink size={14} /> Ver Cedente ({consultation.client.name})
-                </Link>
-              )}
+                  {downloadingPdfId === consultation.id ? (
+                    <>
+                      <Loader2 size={14} className="spin-icon" /> Gerando PDF...
+                    </>
+                  ) : (
+                    <>
+                      <FileDown size={15} /> Salvar em PDF
+                    </>
+                  )}
+                </button>
+
+                {consultation.client && (
+                  <Link
+                    href={`/clientes/${consultation.client.id}`}
+                    className="btn-secondary"
+                    style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", padding: "0.55rem 0.95rem" }}
+                  >
+                    <ExternalLink size={14} /> Ver Cedente ({consultation.client.name})
+                  </Link>
+                )}
+              </div>
             </div>
           </section>
 
@@ -1258,18 +1312,33 @@ export default function CreditoView({ initialHistory }: { initialHistory: Recent
                     </td>
                     <td style={{ textAlign: "center", fontWeight: 700 }}>{item.processos}</td>
                     <td style={{ whiteSpace: "nowrap", fontSize: "0.78rem" }}>{formatDateTimeBR(item.createdAt)}</td>
-                    <td style={{ textAlign: "right" }}>
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        style={{ padding: "0.35rem 0.7rem", fontSize: "0.7rem" }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          loadSavedById(item.id);
-                        }}
-                      >
-                        Ver ficha
-                      </button>
+                    <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                      <div style={{ display: "inline-flex", gap: "0.4rem", alignItems: "center" }}>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ padding: "0.35rem 0.65rem", fontSize: "0.7rem", display: "inline-flex", alignItems: "center", gap: "0.25rem" }}
+                          disabled={downloadingPdfId === item.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDownloadPdf(item.id, item.document);
+                          }}
+                        >
+                          {downloadingPdfId === item.id ? <Loader2 size={12} className="spin-icon" /> : <FileDown size={12} />}
+                          PDF
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ padding: "0.35rem 0.7rem", fontSize: "0.7rem" }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            loadSavedById(item.id);
+                          }}
+                        >
+                          Ver ficha
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
